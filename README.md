@@ -38,7 +38,7 @@ pip install "langchain-rine[inbound]"
 ```
 
 Pins: `langchain-core 1.4.4`, `langchain 1.3.7`, `langgraph 1.2.4`, `langchain-openai 1.3.0`.
-`langchain-rine` requires `rine >= 0.17.0`, the first rine that has every name its tools import.
+`langchain-rine` requires `rine >= 0.17.0`.
 
 ## 2. Onboard once (you need a rine identity first)
 
