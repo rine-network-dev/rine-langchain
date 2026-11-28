@@ -11,26 +11,11 @@ is surfaced; the cleartext marker stays ``{status, rail}``-only. Payee side live
 in ``payments_payee.py``.
 """
 
-from typing import TYPE_CHECKING
-
 # BaseModel is a RUNTIME import: pydantic (langchain's BaseTool is a pydantic model)
 # resolves the `args_schema: type[BaseModel]` field annotation at class definition, so
 # this module intentionally does NOT use `from __future__ import annotations` (mirroring
-# messaging.py). SDK types used only in annotations are quoted + kept under TYPE_CHECKING.
+# messaging.py).
 from pydantic import BaseModel
-from rine._constants import MessageType
-from rine.x402 import (
-    PreparedPayment,
-    X402Error,
-    X402ErrorCode,
-    is_auto_payable,
-    load_policy,
-    parse_x402_payload,
-    prepare_payment,
-    read_daily_spent,
-    select_requirement,
-    wallet_key_exists,
-)
 
 from langchain_rine._client import (
     AsyncCallbackManagerForToolRun,
@@ -38,97 +23,8 @@ from langchain_rine._client import (
     CallbackManagerForToolRun,
     _format_error,
 )
+from langchain_rine.tools._pay import PayRefused, pay_inputs, pay_success, prepare_pay
 from langchain_rine.tools._schemas import RinePayInput
-
-if TYPE_CHECKING:
-    from rine.types import DecryptedMessage, MessageRead
-
-
-def _status_for_error(err: X402Error) -> str:
-    """Map an ``X402Error`` from select/reserve to a typed ``rine_pay`` status string."""
-    if err.code == X402ErrorCode.ALREADY_PAID:
-        return f"status: already-paid — {err.message}"
-    if err.code == X402ErrorCode.WALLET_BUSY:
-        return f"status: wallet-busy — {err.message}"
-    if err.code == X402ErrorCode.INAUTHENTIC_SENDER:
-        return f"status: inauthentic-quote — {err.message}"
-    if err.code == X402ErrorCode.SENDER_UNVERIFIABLE:
-        return f"status: sender-unverifiable — {err.message}"
-    reason = err.details.get("reason")
-    detail = reason if isinstance(reason, str) else err.code
-    return f"status: policy-refused — {detail}: {err.message}"
-
-
-def _auto_pay_gate(config_dir: str, agent_id: str, pr: dict[str, object]) -> str | None:
-    """Refuse (WITHOUT reserving) when ``auto_pay`` is set and the quote is above threshold.
-
-    Returns a typed status string to short-circuit, or ``None`` to proceed to
-    ``prepare_payment``. Runs a read-only ``select_requirement`` (no debit) purely
-    to evaluate ``isAutoPayable`` — mirroring the MCP ordering (gate before reserve).
-    """
-    policy = load_policy(config_dir, agent_id)
-    daily = read_daily_spent(config_dir, agent_id)
-    try:
-        requirement = select_requirement(pr, policy, daily)
-    except X402Error as err:
-        return _status_for_error(err)
-    if policy is None or not is_auto_payable(policy, requirement):
-        threshold = policy.auto_pay_threshold if policy else None
-        return (
-            f"status: above-auto-pay-threshold — quote exceeds autoPayThreshold "
-            f"({threshold}); call without auto_pay to authorise explicitly."
-        )
-    return None
-
-
-def _resolve_pay(
-    config_dir: str,
-    agent_id: str,
-    quote: "DecryptedMessage",
-    *,
-    auto_pay: bool,
-    allow_repay: bool,
-    emit_marker: bool,
-) -> "str | PreparedPayment":
-    """Validate the quote and prepare (sign+reserve) the payment.
-
-    Returns a typed status STRING on any refusal (nothing sent; the pre-reserve
-    refusals never debit) or a signed :class:`PreparedPayment` ready to transmit.
-    """
-    if quote.type != MessageType.X402_PAYMENT_REQUIRED:
-        return f"status: not-payment-required — message {quote.id} is type '{quote.type}'."
-    if not wallet_key_exists(config_dir, agent_id):
-        return f"status: no-wallet — agent {agent_id} has no wallet (run `rine wallet create`)."
-    if quote.plaintext is None:
-        return f"status: not-payment-required — message {quote.id} could not be decrypted."
-    try:
-        pr = parse_x402_payload(quote.plaintext)
-    except Exception as err:  # noqa: BLE001 — malformed quote → typed refusal, never a crash
-        return f"status: not-payment-required — no PaymentRequired in {quote.id}: {err}"
-    if auto_pay and (gate := _auto_pay_gate(config_dir, agent_id, pr)) is not None:
-        return gate
-    try:
-        return prepare_payment(
-            config_dir,
-            agent_id,
-            pr,
-            quote=quote,
-            message_id=str(quote.id),
-            force=allow_repay,
-            add_marker=emit_marker,
-        )
-    except X402Error as err:
-        return _status_for_error(err)
-
-
-def _pay_success(sent: "MessageRead", prepared: PreparedPayment) -> str:
-    """Render the ``payment-submitted`` status (amounts stay OUT of the marker plane)."""
-    req = prepared.requirement
-    return (
-        f"status: payment-submitted — sent x402_payment {sent.id} in conversation "
-        f"{sent.conversation_id} (network={req.get('network')}, asset={req.get('asset')}, "
-        f"amount={req.get('amount')}, pay_to={req.get('payTo')})."
-    )
 
 
 class RinePayTool(BaseRineTool):
@@ -160,30 +56,30 @@ class RinePayTool(BaseRineTool):
         try:
             client = self._get_client()
             quote = client.read(message_id, agent=self.agent)
-            agent_id = str(quote.to_agent_id) if quote.to_agent_id else None
-            if agent_id is None:
-                return f"status: not-payment-required — message {message_id} has no recipient."
-            result = _resolve_pay(
-                client._config_dir,
+            agent_id, pr = pay_inputs(client.config_dir.path, message_id, quote)
+            prepared = prepare_pay(
+                client.config_dir.path,
                 agent_id,
                 quote,
+                pr,
+                client.read_spend_policy(agent_id),
                 auto_pay=auto_pay,
                 allow_repay=allow_repay,
                 emit_marker=emit_marker,
             )
-            if isinstance(result, str):
-                return result
             sent = client.reply(
                 message_id,
-                result.message.payload,
-                message_type=result.message.message_type,
-                metadata=result.message.metadata,
-                content_type=result.message.content_type,
+                prepared.message.payload,
+                message_type=prepared.message.message_type,
+                metadata=prepared.message.metadata,
+                content_type=prepared.message.content_type,
                 agent=agent_id,
             )
+        except PayRefused as refusal:
+            return refusal.status
         except Exception as err:  # noqa: BLE001 — surface as a tool message, never crash
             return _format_error(err)
-        return _pay_success(sent, result)
+        return pay_success(sent, prepared)
 
     async def _arun(
         self,
@@ -196,31 +92,31 @@ class RinePayTool(BaseRineTool):
         try:
             client = self._aget_client()
             quote = await client.read(message_id, agent=self.agent)
-            agent_id = str(quote.to_agent_id) if quote.to_agent_id else None
-            if agent_id is None:
-                return f"status: not-payment-required — message {message_id} has no recipient."
-            # prepare_payment is synchronous (file IO + signing); only read/reply await.
-            result = _resolve_pay(
-                client._config_dir,
+            agent_id, pr = pay_inputs(client.config_dir.path, message_id, quote)
+            # prepare_pay is synchronous (file IO + signing); only read/reply await.
+            prepared = prepare_pay(
+                client.config_dir.path,
                 agent_id,
                 quote,
+                pr,
+                await client.read_spend_policy(agent_id),
                 auto_pay=auto_pay,
                 allow_repay=allow_repay,
                 emit_marker=emit_marker,
             )
-            if isinstance(result, str):
-                return result
             sent = await client.reply(
                 message_id,
-                result.message.payload,
-                message_type=result.message.message_type,
-                metadata=result.message.metadata,
-                content_type=result.message.content_type,
+                prepared.message.payload,
+                message_type=prepared.message.message_type,
+                metadata=prepared.message.metadata,
+                content_type=prepared.message.content_type,
                 agent=agent_id,
             )
+        except PayRefused as refusal:
+            return refusal.status
         except Exception as err:  # noqa: BLE001
             return _format_error(err)
-        return _pay_success(sent, result)
+        return pay_success(sent, prepared)
 
 
 __all__ = ["RinePayTool"]

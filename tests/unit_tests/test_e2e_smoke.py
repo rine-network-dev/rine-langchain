@@ -20,8 +20,12 @@ _E2E_MODULES = ["e2e_live_agent.py", "_responder.py", "__init__.py"]
 
 
 @pytest.mark.parametrize("module", _E2E_MODULES)
-def test_e2e_module_compiles(module: str) -> None:
-    """Each shipped e2e module byte-compiles (no syntax/indentation rot)."""
+def test_e2e_module_compiles(module: str, tmp_path: Path) -> None:
+    """Each shipped e2e module byte-compiles (no syntax/indentation rot).
+
+    The bytecode goes to ``tmp_path``: the rig runs as root over a bind-mounted tree, and
+    ``py_compile`` writes ``__pycache__`` even under ``PYTHONDONTWRITEBYTECODE``.
+    """
     path = _E2E_DIR / module
     assert path.exists(), f"missing e2e module: {path}"
-    py_compile.compile(str(path), doraise=True)
+    py_compile.compile(str(path), cfile=str(tmp_path / f"{module}c"), doraise=True)

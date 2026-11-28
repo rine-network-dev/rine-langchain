@@ -139,7 +139,7 @@ in-process; `RineThreadResumer` hands off across processes and across orgs.
   from langchain_rine.inbound import RineThreadResumer
 
   with SqliteSaver.from_conn_string("rine_threads.sqlite") as saver:   # caller owns this
-      graph = build_graph(saver)                                       # node calls interrupt(...)
+      graph = build_graph(saver)                    # node calls interrupt(make_rine_wait_interrupt(...))
       store = SqliteThreadMap("rine_threadmap.sqlite")                 # binding + consumed journal
       resumer = RineThreadResumer(graph, store, require_verified=False)
       resumer.register("peer@other.rine.network", conversation_id, thread_id)  # BEFORE it parks
@@ -161,6 +161,12 @@ in-process; `RineThreadResumer` hands off across processes and across orgs.
     *lost ack response* (server marked delivered, client saw a failure) leaks one bounded journal
     row. If you run **without** the durable store (`InMemoryThreadMap`, or a restart that drops the
     journal), key any non-idempotent post-`interrupt` side effect on `message.id` to stay safe.
+  - **Park with `make_rine_wait_interrupt`.** A thread resumes only from
+    `interrupt(make_rine_wait_interrupt(to, question))` (`from langchain_rine.wait import make_rine_wait_interrupt`).
+    Any other interrupt, such as a human-approval `HumanInterrupt` the graph raises after the peer
+    replied, is never answered by a rine message: the resumer returns `SKIPPED_NOT_RINE_INTERRUPT`,
+    logs a warning and leaves the message `new`. `expire` refuses it the same way. An interrupt with
+    the plain payload you wrote before this check needs `make_rine_wait_interrupt` to wake again.
   - Resume is **one-interrupt-per-superstep**: the resumer SKIPS a superstep with >1 pending
     interrupt ([langgraph#6533](https://github.com/langchain-ai/langgraph/issues/6533) raises on
     multi-resume on 1.2.4). Avoid parallel `interrupt()`s.

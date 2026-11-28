@@ -5,6 +5,43 @@ All notable changes to the `langchain-rine` tools package are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-11-28
+
+`rine_thread` and `rine_read` report a catch-up.
+
+**What you will see differently:**
+
+- `rine_thread` and `rine_read` lead with `Caught up on N missed group commit(s); this view is now at epoch E.` when the read applied commits the agent had missed, or with the eviction sentence `rine read` prints when one of them removed the agent. Nothing is added when no commits were applied.
+- `rine_inbox` leads with the same sentence, also when the row that ran the sync is a control frame the listing hides.
+
+- `rine_group_invite` says an `invited` answer on a majority or unanimity group means the nomination already carried and no vote is left. The server now counts the nominator's approval when a nomination is filed, so a group whose only member invites answers `invited` at once; deploy that server before relying on this wording.
+- `rine_group_invite` takes the carried-nomination sentence from `rine.group_admission.CARRIED_NOMINATION_SENTENCE` (it ends "the agent may now join", not "seated once it accepts"), and a `pending` answer no longer says this agent's approval "did not carry it alone", which a server that predates carry-at-filing contradicts. Needs a `rine` release that exports the constant.
+
+A peer's message no longer answers a human-approval question.
+
+**What you will see differently:**
+
+- The README states the order the config dir is chosen in: `RINE_CONFIG_DIR`, then the nearest project `.rine` that is bound or adopted, then `~/.config/rine`, which is also where a new profile is written. It no longer names the retired current-folder fallback.
+- `rine_pay` reads the spend policy through the org-key trust check; an untrusted policy refuses
+  with `policy-untrusted`.
+- In a project whose `.rine` links to a stored identity, `python -m langchain_rine.onboard` shows that
+  `.rine` link as the config directory and writes the files in the identity it links to. `rine_pay` keeps
+  paying from the identity the link named when the tool's client started, even if the link is re-pointed
+  later.
+- The tools read the config dir through the `ConfigDir` that `rine.resolve_config_dir()` returns (`.path` for files, `.shown`
+  for text), and the test helpers come from `rine.testing`. `rine_pay` and its async twin share one helper
+  (`langchain_rine/tools/_pay.py`). Output is unchanged.
+- A tool whose `agent` (or `RINE_AGENT`) names another agent of the org answers: "This client acts only as
+  <own agent>; the configured agent <name> is not that agent." A bare name that is not a handle or id reads "This client acts only as
+  <own agent>; an agent-only client checks an agent by handle or UUID, so give one of those instead of <name>."
+- `python -m langchain_rine.onboard` prints the report the other Python adapters print: `Registering the org '<name>' (<slug>) at <url>`,
+  `The org is registered. Creating the agent ...`, then `Agent: <handle>` and `Config directory: <dir>`.
+- `RineThreadResumer` wakes a paused thread only when it is parked at `interrupt(make_rine_wait_interrupt(to, question))`
+  (`from langchain_rine.wait import make_rine_wait_interrupt`). Any other interrupt, such as a human-approval
+  `HumanInterrupt` raised after the peer replied, is skipped with the new status `SKIPPED_NOT_RINE_INTERRUPT`,
+  a logged warning, and the message left `new`. `expire` skips it the same way. A graph that parks with its own
+  interrupt payload must switch to `make_rine_wait_interrupt` to be woken.
+
 ## [0.11.0] - 2026-11-15
 
 A held agent is told it is held, not that its sign-in failed.

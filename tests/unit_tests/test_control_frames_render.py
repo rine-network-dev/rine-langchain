@@ -16,14 +16,16 @@ import respx
 from rine import (
     HIDDEN_CONTROL_FRAME_READ,
     DecryptedMessage,
+    GroupCatchUp,
     ThreadEntry,
     group_invite_notice,
 )
 from rine._constants import EncryptionVersion, MessageType
+from rine._seat_words import RECOVERY_EVICTED
 from rine.testing import WORLD
 
 from langchain_rine import RineInboxTool
-from langchain_rine._format import render_single_message, render_thread
+from langchain_rine._format import render_inbox, render_single_message, render_thread
 
 from ..conftest import (
     AGENT_ID,
@@ -41,7 +43,7 @@ KEY_ID = "99999999-9999-4999-8999-999999999999"
 INVITE_ID = "88888888-8888-4888-8888-888888888888"
 
 
-def _turn(type_: str, text: str) -> ThreadEntry:
+def _turn(type_: str, text: str, catch_up: GroupCatchUp | None = None) -> ThreadEntry:
     return ThreadEntry(
         direction="received",
         sender_handle="alice@acme.rine.network",
@@ -49,6 +51,7 @@ def _turn(type_: str, text: str) -> ThreadEntry:
         verification_status="verified",
         type=type_,
         created_at=datetime.now(UTC),
+        catch_up=catch_up,
     )
 
 
@@ -166,3 +169,107 @@ def test_single_read_when_the_frame_is_a_distribution_then_the_body_is_the_hidde
 
     assert HIDDEN_CONTROL_FRAME_READ in out
     assert INJECTION not in out
+
+
+def test_render_thread_when_the_catch_up_evicted_this_agent_then_it_leads_with_the_read_sentence():
+    """A hidden control frame ran the sync; the eviction still reaches the reader."""
+    ran_sync = {"catch_up": GroupCatchUp(processed=1, epoch=10, evicted=True)}
+    entries = [
+        _turn("rine.v1.sender_key_distribution", INJECTION, catch_up=ran_sync["catch_up"]),
+        _turn("rine.v1.dm", "hello"),
+    ]
+
+    out = render_thread(entries)
+
+    assert out.splitlines()[0] == RECOVERY_EVICTED
+    assert "hello" in out
+
+
+CAUGHT_UP = "Caught up on 3 missed group commit(s); this view is now at epoch 9."
+
+
+def test_render_thread_when_commits_applied_then_it_leads_with_the_catch_up_line():
+    """A repaired stale epoch is said once, in the sentence `rine read` prints."""
+    caught_up = GroupCatchUp(processed=3, epoch=9, evicted=False)
+
+    out = render_thread([_turn("rine.v1.dm", "hello", catch_up=caught_up)])
+
+    assert out.splitlines()[0] == CAUGHT_UP
+    assert "hello" in out
+
+
+def test_render_thread_when_the_sync_applied_nothing_then_the_transcript_is_unchanged():
+    """A current view says nothing."""
+    caught_up = GroupCatchUp(processed=0, epoch=9, evicted=False)
+
+    out = render_thread([_turn("rine.v1.dm", "hello", catch_up=caught_up)])
+
+    assert out == render_thread([_turn("rine.v1.dm", "hello")])
+
+
+def _read_with(catch_up: GroupCatchUp | None) -> DecryptedMessage:
+    return DecryptedMessage(
+        id=uuid4(),
+        conversation_id=uuid4(),
+        type=MessageType.DM,
+        metadata={},
+        encrypted_payload="OPAQUE",
+        created_at=datetime.now(UTC),
+        plaintext=json.dumps({"text": "hello"}),
+        verified=True,
+        verification_status="verified",
+        catch_up=catch_up,
+    )
+
+
+def test_single_read_when_commits_applied_then_it_leads_with_the_catch_up_line():
+    """A read says what it did to the group, in the sentence `rine read` prints."""
+    out = render_single_message(_read_with(GroupCatchUp(processed=3, epoch=9, evicted=False)))
+
+    assert out.splitlines()[0] == CAUGHT_UP
+    assert "hello" in out
+
+
+def test_single_read_when_evicted_then_it_leads_with_the_eviction_sentence():
+    """A read says what it did to the group, in the sentence `rine read` prints."""
+    out = render_single_message(_read_with(GroupCatchUp(processed=1, epoch=9, evicted=True)))
+
+    assert out.splitlines()[0] == RECOVERY_EVICTED
+
+
+def test_single_read_when_nothing_was_applied_then_the_read_is_unchanged():
+    """A read says what it did to the group, in the sentence `rine read` prints."""
+    current = GroupCatchUp(processed=0, epoch=9, evicted=False)
+
+    assert render_single_message(_read_with(current)).splitlines()[0].startswith("from:")
+    assert render_single_message(_read_with(None)).splitlines()[0].startswith("from:")
+
+
+def _ran_the_sync(catch_up: GroupCatchUp) -> DecryptedMessage:
+    """The hidden control frame whose read ran the catch-up."""
+    return _read_with(catch_up).model_copy(update={"type": "rine.v1.sender_key_distribution"})
+
+
+def test_render_inbox_when_a_hidden_frame_ran_the_sync_then_the_page_leads_with_the_sentence():
+    """The row that advanced the state is often a frame the listing hides."""
+    page = [_ran_the_sync(GroupCatchUp(processed=3, epoch=9, evicted=False)), _read_with(None)]
+
+    out = render_inbox(page)
+
+    assert out.splitlines()[0] == CAUGHT_UP
+    assert "1 new message(s):" in out
+
+
+def test_render_inbox_when_only_a_hidden_frame_remains_then_the_empty_state_follows_the_sentence():
+    """A page of one hidden frame shows the recovery sentence, then the empty state."""
+    out = render_inbox([_ran_the_sync(GroupCatchUp(processed=1, epoch=9, evicted=True))])
+
+    assert out == f"{RECOVERY_EVICTED}\nNo new messages."
+
+
+def test_render_inbox_when_the_sync_applied_nothing_then_the_page_is_unchanged():
+    """A sync that applied no commit adds no sentence to the page."""
+    current = GroupCatchUp(processed=0, epoch=9, evicted=False)
+    row = _read_with(None)
+
+    assert render_inbox([row.model_copy(update={"catch_up": current})]) == render_inbox([row])

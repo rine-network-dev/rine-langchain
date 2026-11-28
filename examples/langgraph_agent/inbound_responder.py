@@ -3,9 +3,9 @@
 This is the runnable, clonable cross-process handoff demo (Tier-3). It shows
 the full loop:
 
-1. A small ``StateGraph`` has a node that calls ``interrupt(HumanInterrupt{...})`` to *pause and
-   wait* for an inbound rine reply — the graph is durably checkpointed, so the pause survives a
-   process restart.
+1. A small ``StateGraph`` has a node that calls ``interrupt(make_rine_wait_interrupt(...))`` to
+   *pause and wait* for an inbound rine reply — the graph is durably checkpointed, so the pause
+   survives a process restart.
 2. The graph sends a question out on rine and then sits idle (its thread is parked at the
    ``interrupt``).
 3. A :class:`~langchain_rine.drivers.PollDriver` polls the rine inbox; when the peer's reply
@@ -35,13 +35,13 @@ from typing import Any, TypedDict
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.prebuilt.interrupt import HumanInterrupt
 from langgraph.types import interrupt
 
 from langchain_rine._client import build_client
 from langchain_rine._threadmap import SqliteThreadMap
 from langchain_rine.drivers import PollDriver
 from langchain_rine.inbound import RineThreadResumer
+from langchain_rine.wait import make_rine_wait_interrupt
 
 CHECKPOINT_DB = "rine_threads.sqlite"
 THREADMAP_DB = "rine_threadmap.sqlite"
@@ -58,23 +58,12 @@ class State(TypedDict):
 def await_reply(state: State) -> dict[str, Any]:
     """Pause the graph until an inbound rine reply is delivered to the ``interrupt`` call.
 
-    The ``HumanInterrupt`` payload follows the Agent-Inbox schema. On the
+    ``make_rine_wait_interrupt`` builds an Agent-Inbox ``HumanInterrupt`` marked as a wait for a
+    rine reply; the resumer wakes only that kind of interrupt, never a human-approval one. On the
     first pass this raises/pauses; when the resumer streams ``Command(resume=<HumanResponse>)`` the
     call returns that response and we read the peer's free-text reply out of ``args``.
     """
-    request: HumanInterrupt = {
-        "action_request": {
-            "action": "reply_to_message",
-            "args": {"to": state["to"], "question": state["question"]},
-        },
-        "config": {
-            "allow_ignore": True,
-            "allow_respond": True,
-            "allow_edit": False,
-            "allow_accept": False,
-        },
-        "description": f"Awaiting a rine reply from {state['to']}",
-    }
+    request = make_rine_wait_interrupt(state["to"], state["question"])
     human_response = interrupt(request)
     return {"answer": str(human_response.get("args", ""))}
 

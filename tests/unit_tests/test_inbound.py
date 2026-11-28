@@ -29,6 +29,7 @@ from langchain_rine.inbound import (
     RineThreadResumer,
     build_human_response,
 )
+from langchain_rine.wait import make_rine_wait_interrupt
 
 from ..conftest import (
     AGENT_ID,
@@ -73,7 +74,7 @@ def _resume_text(response: Any) -> str:
 
 def _ask_node(state: _State) -> dict[str, Any]:
     """Pause at ``interrupt``; on resume, store the HumanResponse's ``args`` text into state."""
-    response = interrupt({"prompt": "awaiting rine reply"})
+    response = interrupt(make_rine_wait_interrupt(SENDER, "awaiting rine reply"))
     return {"reply": _resume_text(response)}
 
 
@@ -112,13 +113,13 @@ def _two_interrupt_graph(saver: InMemorySaver) -> Any:
 
 def _rearm_first(state: _State) -> dict[str, Any]:
     """First node: park at an interrupt, store the reply when resumed."""
-    response = interrupt({"prompt": "first"})
+    response = interrupt(make_rine_wait_interrupt(SENDER, "first"))
     return {"reply": _resume_text(response)}
 
 
 def _rearm_second(state: _State) -> dict[str, Any]:
     """Second node: park at ANOTHER interrupt → the thread re-arms after the first resume."""
-    interrupt({"prompt": "second"})
+    interrupt(make_rine_wait_interrupt(SENDER, "second"))
     return {}
 
 
@@ -142,12 +143,12 @@ def _counting_rearming_graph(saver: InMemorySaver, counter: list[int]) -> Any:
     """
 
     def _first(state: _State) -> dict[str, Any]:
-        response = interrupt({"prompt": "first"})
+        response = interrupt(make_rine_wait_interrupt(SENDER, "first"))
         counter.append(1)
         return {"reply": _resume_text(response)}
 
     def _second(state: _State) -> dict[str, Any]:
-        interrupt({"prompt": "second"})
+        interrupt(make_rine_wait_interrupt(SENDER, "second"))
         return {}
 
     builder: StateGraph = StateGraph(_State)
@@ -161,7 +162,7 @@ def _counting_rearming_graph(saver: InMemorySaver, counter: list[int]) -> Any:
 
 def _raising_node(state: _State) -> dict[str, Any]:
     """Park at ``interrupt``; on resume, raise — exercises the resume try/except."""
-    interrupt({"prompt": "awaiting reply"})
+    interrupt(make_rine_wait_interrupt(SENDER, "awaiting reply"))
     raise RuntimeError("node blew up on resume")
 
 

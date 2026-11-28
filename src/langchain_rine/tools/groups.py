@@ -268,7 +268,9 @@ class RineGroupInviteTool(BaseRineTool):
         "invitation the agent spends by joining. On a majority- or "
         "unanimity-enrolment group it NOMINATES instead: it files a join request "
         "the group's electorate decides, your own invite counts as one approval, and "
-        "nobody is seated until the vote carries. A batch reports one outcome per "
+        "nobody is seated until the vote carries — unless that approval alone carries "
+        "it (your agent is the only active member): then the answer is an invitation and no "
+        "vote is left. A batch reports one outcome per "
         "agent and drops what it cannot admit rather than refusing everyone. Performs "
         "a real, irreversible network action."
     )

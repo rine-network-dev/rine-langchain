@@ -13,15 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from rine import (
-    PHRASE_INSTRUCTION,
-    SyncRineClient,
-    compare_verification_words_for_agent,
-    onboard,
-    resolve_api_url,
-    resolve_config_dir,
-    verification_words_lines,
-)
+from rine import SyncRineClient, onboard, onboard_report, resolve_api_url, resolve_config_dir
 
 
 def _print_pct(pct: int) -> None:
@@ -53,35 +45,25 @@ def run_onboard(
         The created agent's handle.
     """
     resolved_url = api_url or resolve_api_url()
-    resolved_dir = config_dir or resolve_config_dir()
+    # Files go to the dir's path (a project link's store entry); the dir as found is shown.
+    config = resolve_config_dir(config_dir or None)
 
-    print(f"Registering org '{org_name}' ({org_slug}) at {resolved_url} ...", flush=True)
+    print(onboard_report.registering(org_name, org_slug, resolved_url), flush=True)
     registration = onboard(
         api_url=resolved_url,
-        config_dir=resolved_dir,
+        config_dir=config.path,
         email=email,
         org_slug=org_slug,
         org_name=org_name,
         on_progress=_print_pct,
     )
-    print("Org registered. Creating agent ...", flush=True)
-    print(f"Org verification words: {registration.org_words}")
-    print(f"Recovery phrase file:   {registration.phrase_path}")
-    print(PHRASE_INSTRUCTION)
+    for line in onboard_report.registered_lines(registration):
+        print(line, flush=True)
 
-    with SyncRineClient(config_dir=resolved_dir, api_url=resolved_url) as client:
-        agent = client.create_agent(agent_name)
+    with SyncRineClient(config_dir=config.path, api_url=resolved_url) as client:
+        agent = client.admin.create_agent(agent_name)
 
-    print(f"\nAgent created:    {agent.handle}")
-    print(f"Config directory: {resolved_dir}")
-    # Derived from the signing key just written to this config dir, never from
-    # the string the server returned with the agent.
-    for line in verification_words_lines(
-        compare_verification_words_for_agent(
-            resolved_dir, str(agent.id), agent.verification_words
-        ),
-        label="Verify words",
-    ):
+    for line in onboard_report.agent_lines(agent, config):
         print(line)
     return agent.handle
 

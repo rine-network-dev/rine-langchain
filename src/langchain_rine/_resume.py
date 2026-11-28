@@ -53,6 +53,7 @@ class ResumeStatus(enum.Enum):
     SKIPPED_NO_CONVERSATION = "skipped_no_conversation"
     SKIPPED_NOT_INTERRUPTED = "skipped_not_interrupted"
     SKIPPED_MULTIPLE_INTERRUPTS = "skipped_multiple_interrupts"
+    SKIPPED_NOT_RINE_INTERRUPT = "skipped_not_rine_interrupt"
     SKIPPED_DECRYPT_ERROR = "skipped_decrypt_error"
     SKIPPED_CONTROL_FRAME = "skipped_control_frame"
     SKIPPED_UNVERIFIED = "skipped_unverified"

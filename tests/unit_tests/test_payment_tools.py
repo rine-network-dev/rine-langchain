@@ -30,8 +30,8 @@ from rine.x402 import PaymentPolicy, X402Error, X402ErrorCode, read_daily_spent,
 from rine.x402.types import X402_QUOTE_REF_KEY
 
 from langchain_rine import RineFulfillTool, RinePayTool
+from langchain_rine.tools._pay import status_for_error
 from langchain_rine.tools._schemas import RineFulfillInput
-from langchain_rine.tools.payments import _status_for_error
 
 from ..conftest import (
     AGENT_ID,
@@ -326,7 +326,7 @@ class TestRinePayRefusals:
 
     def test_pay_status_when_quote_not_signed_by_sender_is_inauthentic_quote(self):
         err = X402Error(X402ErrorCode.INAUTHENTIC_SENDER, "re-sealed")
-        assert _status_for_error(err) == "status: inauthentic-quote — re-sealed"
+        assert status_for_error(err) == "status: inauthentic-quote — re-sealed"
 
     @respx.mock
     def test_pay_repeat_same_quote_returns_already_paid(self, config_dir, other_keys):

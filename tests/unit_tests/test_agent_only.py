@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+from pathlib import Path
 
 import httpx
 import respx
@@ -18,8 +19,9 @@ from rine.types import RegistrationResult
 
 from langchain_rine import onboard as onboard_module
 from langchain_rine._client import _format_error, build_client
+from langchain_rine.tools.messaging import RineInboxTool
 
-from ..conftest import AGENT_ID, API_URL, mock_agents
+from ..conftest import AGENT_ID, API_URL, mock_agents, mock_token
 
 
 def _asserted_issuer(token_route) -> str:
@@ -60,14 +62,32 @@ def test_auth_failure_when_shown_to_the_model_then_names_no_owner_command() -> N
     assert "org recover" not in shown
 
 
-class _FakeClient:
-    """Stands in for the client that mints the agent; the key files are not under test."""
+@respx.mock
+def test_tool_when_configured_with_a_sibling_agent_then_names_both_agents(config_dir) -> None:
+    """An operator who configured another agent of the org reads which two agents they are."""
+    mock_token()
+    mock_agents()
+    Path(config_dir, "identity.json").write_text(
+        json.dumps(
+            {
+                "home": config_dir,
+                "created_at": "2026-11-20T00:00:00Z",
+                "handle": "test-agent@myorg.rine.network",
+            }
+        )
+    )
+    tool = RineInboxTool(config_dir=config_dir, api_url=API_URL, agent="second-agent")
 
-    def __enter__(self) -> _FakeClient:
-        return self
+    shown = tool._run()
 
-    def __exit__(self, *exc: object) -> None:
-        return None
+    assert shown == (
+        "This client acts only as test-agent@myorg.rine.network; "
+        "the configured agent second-agent is not that agent."
+    )
+
+
+class _FakeAdmin:
+    """The client's admin namespace, which mints the agent."""
 
     def create_agent(self, name: str):
         from types import SimpleNamespace
@@ -75,6 +95,18 @@ class _FakeClient:
         return SimpleNamespace(
             handle=f"{name}@acme.rine.network", id=AGENT_ID, verification_words="alpha bravo"
         )
+
+
+class _FakeClient:
+    """Stands in for the client that mints the agent; the key files are not under test."""
+
+    admin = _FakeAdmin()
+
+    def __enter__(self) -> _FakeClient:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
 
 
 def test_run_onboard_when_org_registered_then_prints_phrase_location_and_instruction(

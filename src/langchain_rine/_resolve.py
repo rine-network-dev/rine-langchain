@@ -15,7 +15,9 @@ message: is there an early result to return, or a thread to resume? Order, first
    after its thread terminally unregistered;
 4. no thread mapped.
 
-``check_state`` is the last guard, run on the thread's graph state once a thread is found.
+``check_state`` is the last guard, run on the thread's graph state once a thread is found: the
+thread must be parked at exactly one interrupt, and it must be the wait rine raised
+(:func:`~langchain_rine.wait.make_rine_wait_interrupt`), never a human-approval interrupt.
 Side-effect-free at import: no network, no client, no langgraph.
 """
 
@@ -32,6 +34,7 @@ from langchain_rine._resume import (
     is_control_frame,
     pre_state_guard,
 )
+from langchain_rine.wait import is_rine_wait_interrupt
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -149,4 +152,11 @@ def check_state(state: Any, thread_id: str) -> ResumeResult | None:
             len(state.interrupts),
         )
         return ResumeResult(ResumeStatus.SKIPPED_MULTIPLE_INTERRUPTS, thread_id=thread_id)
+    if not state.interrupts or not is_rine_wait_interrupt(state.interrupts[0].value):
+        logger.warning(
+            "skip resume: thread %s is paused at an interrupt rine did not raise; "
+            "leaving the message unconsumed",
+            thread_id,
+        )
+        return ResumeResult(ResumeStatus.SKIPPED_NOT_RINE_INTERRUPT, thread_id=thread_id)
     return None

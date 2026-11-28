@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from rine._seat_words import catch_up_note
 from rine.a2a_cleartext import with_a2a_cleartext_notice
 
 # What a model sees of a control frame is the SDK's sentence: this module places it,
@@ -45,6 +46,7 @@ from rine.group_words import own_agents_clause
 # A copy of it here would be the fifth, and a module-level flag would leak the
 # state across renders, groups and agents.
 from rine.sender_key_words import SenderKeyRefusal
+from rine.thread_words import thread_catch_up_note
 
 if TYPE_CHECKING:
     from rine import (
@@ -90,9 +92,15 @@ def render_thread(entries: list[ThreadEntry]) -> str:
     the TS connectors' ``renderThread`` so transcripts read identically.
     """
     shown = without_hidden_frames(entries)
-    if not shown:
-        return "No messages in this conversation."
-    return "\n".join(_render_thread_line(e) for e in shown)
+    body = (
+        "\n".join(_render_thread_line(e) for e in shown)
+        if shown
+        else "No messages in this conversation."
+    )
+    # Asked of ALL entries: the turn whose read ran the catch-up may be a hidden
+    # control frame. The `rine read` sentence, from the SDK's own constant.
+    note = thread_catch_up_note(entries)
+    return f"{note}\n{body}" if note else body
 
 
 def _verified_note(msg: DecryptedMessage) -> str:
@@ -179,7 +187,9 @@ def render_single_message(msg: DecryptedMessage) -> str:
     lines.append(f"body: {render_message_body(msg, SenderKeyRefusal())}")
     if not msg.decrypt_error:
         lines.append(f"verification: {_verified_note(msg)}")
-    return "\n".join(lines)
+    # What this read did to the group's local state: the sentence `rine read` prints.
+    note = catch_up_note(msg.catch_up)
+    return "\n".join([note, *lines] if note else lines)
 
 
 def render_inbox(messages: list[DecryptedMessage], *, status: str = "new") -> str:
@@ -194,11 +204,15 @@ def render_inbox(messages: list[DecryptedMessage], *, status: str = "new") -> st
     """
     noun = "" if status == "all" else f"{status} "
     shown = without_hidden_frames(messages)
+    # Asked of ALL rows: the one whose read ran the catch-up may be a hidden
+    # control frame. The `rine read` sentence, from the SDK's own constant.
+    note = thread_catch_up_note(messages)
+    lead = f"{note}\n" if note else ""
     if not shown:
-        return f"No {noun}messages."
+        return f"{lead}No {noun}messages."
     refusal = SenderKeyRefusal()
     lines = [f"{i}. {render_message(m, refusal)}" for i, m in enumerate(shown, start=1)]
-    return f"{len(shown)} {noun}message(s):\n" + "\n".join(lines)
+    return f"{lead}{len(shown)} {noun}message(s):\n" + "\n".join(lines)
 
 
 def render_agent_summary(a: AgentSummary) -> str:

@@ -12,10 +12,11 @@ wire), exactly once. The guard chain lives in ``_resolve.py``, the terminal-unre
 re-exported from ``langchain_rine/__init__.py``, so ``import langchain_rine`` never needs it.
 Importing ``langchain_rine.inbound`` IS the opt-in: ``pip install langchain-rine[inbound]``.
 
-Import builds no client and no network (``drivers.py`` owns the rine I/O). A message is resumed
-with its decrypted plaintext only, and the journal stores only ``message.id``. Guards fail
-readably (logged plus a typed :class:`ResumeStatus`), including a user node that raises on resume
-(``ResumeStatus.FAILED``; not acked, so the sweep continues).
+A thread resumes only from ``interrupt(make_rine_wait_interrupt(to, question))`` (see
+``wait.py``); any other interrupt, such as a human-approval one, is skipped. Import builds no
+client and no network (``drivers.py`` owns the rine I/O). A message resumes with its decrypted
+plaintext only; the journal stores only ``message.id``. Guards fail readably (logged plus a typed
+:class:`ResumeStatus`), including a node that raises on resume (``ResumeStatus.FAILED``).
 """
 
 from __future__ import annotations
@@ -58,9 +59,8 @@ class RineThreadResumer:
     """Resume a paused LangGraph thread when its conversation gets an inbound rine reply.
 
     Wraps an already-compiled graph (the caller owns the checkpointer) and a
-    :class:`~langchain_rine._threadmap.ThreadMapStore`. The ``drivers.py`` layer fetches messages,
-    calls :meth:`handle_inbound` / :meth:`ahandle_inbound`, then :meth:`confirm_delivered` after a
-    successful ack.
+    :class:`~langchain_rine._threadmap.ThreadMapStore`. ``drivers.py`` fetches messages, calls
+    :meth:`handle_inbound` / :meth:`ahandle_inbound`, then :meth:`confirm_delivered` after an ack.
     """
 
     def __init__(
@@ -118,8 +118,8 @@ class RineThreadResumer:
     ) -> ResumeResult:
         """Sync resume body shared by :meth:`handle_inbound` + :meth:`expire`.
 
-        Records the consumed id (when given) before the driver acks. A raising node or a
-        ``mark_consumed`` store error gives ``FAILED`` (logged, not acked).
+        Records the consumed id (when given) before the ack. A raising node or a store error gives
+        ``FAILED`` (logged, not acked).
         """
         config = {"configurable": {"thread_id": thread_id}}
         try:
@@ -144,9 +144,9 @@ class RineThreadResumer:
         Guard order: control frame (acked only on a parked conversation, else left ``new``) ->
         decrypt-error -> refused-sig (+require_verified) -> no-conversation ->
         **already-consumed** -> no-thread -> not-interrupted -> multiple-interrupts (#6533) ->
-        resume -> **mark_consumed** -> terminal-unregister. ``mark_consumed`` records **after** the
-        resume commits and **before** the driver's ack, closing the ack-failure double-resume
-        window. See :meth:`_run_resume` for the failure wrapping.
+        not-a-rine-wait -> resume -> **mark_consumed** -> terminal-unregister.
+        ``mark_consumed`` records **after** the resume commits and **before** the driver's ack,
+        closing the ack-failure double-resume window. See :meth:`_run_resume` for failures.
         """
         early, thread_id, handle, conversation_id = resolve(
             message, self._store, self._key_fn, require_verified=self._require_verified
