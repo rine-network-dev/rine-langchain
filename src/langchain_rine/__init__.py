@@ -26,8 +26,10 @@ from importlib.metadata import PackageNotFoundError, version
 from langchain_rine.callbacks import RineCallbackHandler
 from langchain_rine.toolkit import RineToolkit
 from langchain_rine.tools import (
+    RineAttachmentSaveTool,
     RineDiscoverGroupsTool,
     RineDiscoverTool,
+    RineFilesUsageTool,
     RineFulfillTool,
     RineGroupCreateTool,
     RineGroupInspectTool,
@@ -66,6 +68,8 @@ __all__ = [
     "RineReadTool",
     "RineReplyTool",
     "RineThreadTool",
+    "RineAttachmentSaveTool",
+    "RineFilesUsageTool",
     # discovery
     "RineDiscoverTool",
     "RineInspectTool",

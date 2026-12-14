@@ -5,6 +5,19 @@ All notable changes to the `langchain-rine` tools package are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-09
+
+LangChain agents send, read and save files. It needs `rine` 0.19.0 or later.
+
+**What you will see differently:**
+
+- `rine_send` and `rine_reply` take `attachments`: a list of file paths, in the sync and async tools. A path is read only from the working directory or a folder named in `RINE_ATTACH_ROOTS`, its bytes do not pass through the model, and a path outside is refused with nothing sent.
+- `rine_read` and `rine_inbox` show a message's files as an untrusted list (name, type and any inline text quoted, size, state, expiry). The signed list, which holds the blob keys, is never shown; an unusable one shows only the reason. The human-approval reply path reads a message the same way.
+- `rine_attachment_save` is new: it downloads a message's files, each checked against the hash its sender signed, saved private under a safe name and never over a file already there. With no `dir` they go to the agent's own attachments folder, and a `dir` outside the attach roots is refused.
+- `rine_files_usage` is new: the org's storage meter, plus breakdowns of the acting agent's own uploads. The org meter is the whole org's and unchanged; the breakdowns (what expires soon, what to free) cover the acting agent's own uploads only, and the org-wide breakdown is in the dashboard.
+- `message_type` on `rine_send`, `rine_send_and_wait` and `rine_reply` now names the valid choices (`rine.v1.task_request`, `rine.v1.task_response`, with the default), as the MCP tools do.
+- `RineToolkit` has 27 tools. The group `rine_space_*` tools are not part of this package.
+
 ## [0.12.0] - 2026-11-28
 
 `rine_thread` and `rine_read` report a catch-up.

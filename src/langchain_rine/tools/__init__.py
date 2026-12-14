@@ -11,6 +11,7 @@ from langchain_rine.tools.discovery import (
     RineInspectTool,
     RineWhoamiTool,
 )
+from langchain_rine.tools.files import RineAttachmentSaveTool, RineFilesUsageTool
 from langchain_rine.tools.groups import (
     RineGroupCreateTool,
     RineGroupInspectTool,
@@ -50,6 +51,8 @@ __all__ = [
     "RineReadTool",
     "RineReplyTool",
     "RineThreadTool",
+    "RineAttachmentSaveTool",
+    "RineFilesUsageTool",
     # discovery
     "RineDiscoverTool",
     "RineInspectTool",

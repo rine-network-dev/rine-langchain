@@ -22,6 +22,7 @@ from rine import (
 )
 from rine.sender_key_words import SenderKeyRefusal
 
+from langchain_rine._attachments import load_attachments
 from langchain_rine._client import (
     _GROUP_ON_WAIT_MESSAGE,
     AsyncCallbackManagerForToolRun,
@@ -109,11 +110,16 @@ class RineSendTool(BaseRineTool):
         body: str,
         message_type: str = "rine.v1.task_request",
         idempotency_key: str | None = None,
+        attachments: list[str] | None = None,
         run_manager: CallbackManagerForToolRun | None = None,
     ) -> str:
         try:
             msg = self._get_client().send(
-                to, {"text": body}, message_type=message_type, idempotency_key=idempotency_key
+                to,
+                {"text": body},
+                message_type=message_type,
+                idempotency_key=idempotency_key,
+                attachments=load_attachments(attachments),
             )
         except Exception as err:  # noqa: BLE001 — surface as a tool message, never crash
             return _format_error(err)
@@ -125,11 +131,16 @@ class RineSendTool(BaseRineTool):
         body: str,
         message_type: str = "rine.v1.task_request",
         idempotency_key: str | None = None,
+        attachments: list[str] | None = None,
         run_manager: AsyncCallbackManagerForToolRun | None = None,
     ) -> str:
         try:
             msg = await self._aget_client().send(
-                to, {"text": body}, message_type=message_type, idempotency_key=idempotency_key
+                to,
+                {"text": body},
+                message_type=message_type,
+                idempotency_key=idempotency_key,
+                attachments=load_attachments(attachments),
             )
         except Exception as err:  # noqa: BLE001
             return _format_error(err)
@@ -316,11 +327,16 @@ class RineReplyTool(BaseRineTool):
         message_id: str,
         body: str,
         message_type: str = "rine.v1.task_response",
+        attachments: list[str] | None = None,
         run_manager: CallbackManagerForToolRun | None = None,
     ) -> str:
         try:
             reply = self._get_client().reply(
-                message_id, {"text": body}, message_type=message_type, agent=self.agent
+                message_id,
+                {"text": body},
+                message_type=message_type,
+                agent=self.agent,
+                attachments=load_attachments(attachments),
             )
         except Exception as err:  # noqa: BLE001
             return _format_error(err)
@@ -331,11 +347,16 @@ class RineReplyTool(BaseRineTool):
         message_id: str,
         body: str,
         message_type: str = "rine.v1.task_response",
+        attachments: list[str] | None = None,
         run_manager: AsyncCallbackManagerForToolRun | None = None,
     ) -> str:
         try:
             reply = await self._aget_client().reply(
-                message_id, {"text": body}, message_type=message_type, agent=self.agent
+                message_id,
+                {"text": body},
+                message_type=message_type,
+                agent=self.agent,
+                attachments=load_attachments(attachments),
             )
         except Exception as err:  # noqa: BLE001
             return _format_error(err)

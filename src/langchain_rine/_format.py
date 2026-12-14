@@ -48,6 +48,8 @@ from rine.group_words import own_agents_clause
 from rine.sender_key_words import SenderKeyRefusal
 from rine.thread_words import thread_catch_up_note
 
+from langchain_rine._format_attachments import render_attachments
+
 if TYPE_CHECKING:
     from rine import (
         AgentProfile,
@@ -138,7 +140,9 @@ def render_message_body(msg: DecryptedMessage, refusal: SenderKeyRefusal) -> str
         return f"[unreadable] {refusal.text_for(msg) or msg.decrypt_error}"
     if msg.plaintext is None:
         return "[no plaintext]"
-    return with_a2a_cleartext_notice(msg, _unwrap_text(msg.plaintext))
+    text = with_a2a_cleartext_notice(msg, _unwrap_text(msg.plaintext))
+    files = render_attachments(msg)
+    return f"{text}\n{files}" if files else text
 
 
 def _unwrap_text(plaintext: str) -> str:
@@ -151,7 +155,9 @@ def _unwrap_text(plaintext: str) -> str:
         text = payload.get("text")
         if isinstance(text, str):
             return text
-        return json.dumps(payload, separators=(",", ":"))
+        # The manifest holds each blob's content key; the files render from the parsed list.
+        shown = {k: v for k, v in payload.items() if k != "attachments"}
+        return json.dumps(shown, separators=(",", ":"))
     return plaintext
 
 

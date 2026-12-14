@@ -12,7 +12,7 @@ authors = [{ name = "mmmbs", email = "mmmbs@proton.me" }]
 keywords = ["rine", "langchain", "langgraph", "agents", "tools", "e2ee", "messaging", "ai-agents"]
 # Single source of truth: __init__.py reads __version__ from importlib.metadata.version(
 # "langchain-rine"), so the installed metadata (this literal) is the only version string.
-version = "0.12.0"
+version = "0.13.0"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -53,7 +53,11 @@ dependencies = [
     # 0.17.0 is the first rine that exports `resolve_config_dir_with_source` and
     # `client.real_dir` (a project `.rine` link read through to its stored identity) and
     # gives `AdminTierUnavailableError` its `sibling_refusal()`; this release uses them.
-    "rine>=0.17.0",
+    #
+    # 0.18.4 is the first rine that exports `AttachmentInput`, `rine.local_files` and the
+    # client's `attachment_bytes`, and whose `files_usage` takes `agent=`; this release's
+    # file tools use all of them.
+    "rine>=0.18.4",
     "langchain-core>=1.0,<2.0",  # exact min verified
     "pydantic>=2.0",
 ]
@@ -78,7 +82,7 @@ inbound = [
 # extra (eth-account). rine_fulfill (payee) does NOT sign — it only needs base `rine`.
 # Install `langchain-rine[payments]` to enable paying.
 payments = [
-    "rine[payments]>=0.17.0",
+    "rine[payments]>=0.18.4",
 ]
 # Pins resolved + verified inside the rig.
 # Resolved set (2026-06-11): langchain-core 1.4.4 · langchain 1.3.7 · langchain-tests 1.1.9 ·

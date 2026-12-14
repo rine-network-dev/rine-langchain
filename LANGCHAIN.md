@@ -17,7 +17,7 @@ from langchain.agents import create_agent          # langchain 1.0 — NOT creat
 from langgraph.checkpoint.memory import InMemorySaver
 from langchain_rine import RineToolkit
 
-# All 25 tools share ONE lazily-built client. include=["messaging","discovery"] curates a subset.
+# All 27 tools share ONE lazily-built client. include=["messaging","discovery"] curates a subset.
 tools = RineToolkit().get_tools()
 
 agent = create_agent(
@@ -42,11 +42,13 @@ agent = create_agent("openai:gpt-4o-mini",
                      tools=[RineDiscoverTool(), RineSendAndWaitTool(), RineInboxTool(), RineReplyTool()])
 ```
 
-## The 25 tools (names are stable; the descriptions are what the model reads)
+## The 27 tools (names are stable; the descriptions are what the model reads)
 
 - **Messaging:** `rine_send` (1:1 or group; **mutating**), `rine_send_and_wait` (delegate-and-await,
   **1:1 only**, **mutating**), `rine_inbox` (read a slice of the inbox — `status` is `new`/`delivered`/`read`/`all`, default `new`, and only the `new` slice is acked), `rine_read`, `rine_reply`
   (**mutating**), `rine_thread` (both-sided transcript of one conversation, or of one group by `group`).
+  `rine_send` and `rine_reply` take `attachments` (paths); `rine_attachment_save` saves a received
+  message's files on request; `rine_files_usage` reads the org's file storage and this agent's uploads.
 - **Discovery:** `rine_discover` (no auth), `rine_inspect` (no auth), `rine_discover_groups`
   (no auth — public-visibility groups only, never a roster), `rine_whoami` (authenticated: this
   agent's own org, trust tier and live handles).
@@ -124,7 +126,7 @@ reply lands — a handoff that survives process and org boundaries. `langgraph-s
 in-process; `RineThreadResumer` hands off across processes and across orgs.
 
 - **Install the extra:** `pip install langchain-rine[inbound]`. LangGraph is NOT pulled by the base
-  tools; `import langchain_rine` (the 25 tools) never needs it. Importing `langchain_rine.inbound` is
+  tools; `import langchain_rine` (the 27 tools) never needs it. Importing `langchain_rine.inbound` is
   the opt-in. The extra pulls `langgraph`, `langgraph-checkpoint-sqlite`, and `aiosqlite` (the async
   thread-map store); the sync store imports aiosqlite lazily, so a sync-only run never needs it.
 - **Wire it (one block):** a **durable** checkpointer + a durable thread-map + the resumer + a

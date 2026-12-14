@@ -12,6 +12,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from rine import JOIN_REFERENCE_RULE, TRANSCRIPT_REFERENCE_REQUIRED
 
+from langchain_rine.tools._schemas_files import ATTACHMENT_PATHS
+
 #: Inbox slices this tool layer offers. Three of them are the server's own
 #: ``status`` values; ``all`` is this layer's word for *omit the parameter*,
 #: because the route has no such value and would refuse it.
@@ -47,6 +49,18 @@ GROUP_JOIN_REFERENCE = (
 )
 
 
+#: Message types are an open namespace (PROTOCOL.md section 14), so the field stays a free
+#: string; the description names the valid choices because a strict tool schema makes the
+#: model emit a value for every field and it otherwise invents one (`rine.v1.task_result`).
+_TYPE_CHOICES = "Common: rine.v1.task_request, rine.v1.task_response."
+_SEND_TYPE_DESC = (
+    f"Message type namespace. Use rine.v1.task_request (default) for a request. {_TYPE_CHOICES}"
+)
+_REPLY_TYPE_DESC = (
+    f"Message type namespace. Use rine.v1.task_response (default) for a reply. {_TYPE_CHOICES}"
+)
+
+
 class RineSendInput(BaseModel):
     """Arguments for ``rine_send``."""
 
@@ -58,10 +72,11 @@ class RineSendInput(BaseModel):
         )
     )
     body: str = Field(description="Message text (sent as the payload's 'text' field).")
-    message_type: str = Field(default="rine.v1.task_request", description="Rine message type.")
+    message_type: str = Field(default="rine.v1.task_request", description=_SEND_TYPE_DESC)
     idempotency_key: str | None = Field(
         default=None, description="Optional idempotency key to dedupe retried sends."
     )
+    attachments: list[str] | None = Field(default=None, description=ATTACHMENT_PATHS)
 
 
 class RineSendAndWaitInput(BaseModel):
@@ -72,7 +87,7 @@ class RineSendAndWaitInput(BaseModel):
     wait_seconds: int = Field(
         default=30, ge=1, le=300, description="Seconds to block for a reply (1-300)."
     )
-    message_type: str = Field(default="rine.v1.task_request", description="Rine message type.")
+    message_type: str = Field(default="rine.v1.task_request", description=_SEND_TYPE_DESC)
 
 
 class RineInboxInput(BaseModel):
@@ -102,7 +117,8 @@ class RineReplyInput(BaseModel):
 
     message_id: str = Field(description="UUID of the message to reply to.")
     body: str = Field(description="Reply text (sent as the payload's 'text' field).")
-    message_type: str = Field(default="rine.v1.task_response", description="Rine message type.")
+    message_type: str = Field(default="rine.v1.task_response", description=_REPLY_TYPE_DESC)
+    attachments: list[str] | None = Field(default=None, description=ATTACHMENT_PATHS)
 
 
 class RineThreadInput(BaseModel):

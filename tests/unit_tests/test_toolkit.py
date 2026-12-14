@@ -13,8 +13,10 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from langchain_rine import (
+    RineAttachmentSaveTool,
     RineDiscoverGroupsTool,
     RineDiscoverTool,
+    RineFilesUsageTool,
     RineFulfillTool,
     RineInboxTool,
     RineInspectTool,
@@ -37,6 +39,8 @@ _MESSAGING_CLASSES = {
     RineReadTool,
     RineReplyTool,
     RineThreadTool,
+    RineAttachmentSaveTool,
+    RineFilesUsageTool,
 }
 _DISCOVERY_CLASSES = {
     RineDiscoverTool,
@@ -48,10 +52,10 @@ _PAYMENTS_CLASSES = {RinePayTool, RineFulfillTool}
 
 
 class TestToolkitCuration:
-    def test_default_returns_all_twenty_five_tools(self):
-        """The default toolkit exposes all 25 tools (incl. the 2 payment tools)."""
+    def test_default_returns_all_twenty_seven_tools(self):
+        """The default toolkit exposes all 27 tools (incl. the 2 payment tools)."""
         tools = RineToolkit().get_tools()
-        assert len(tools) == 25
+        assert len(tools) == 27
 
     def test_include_messaging_returns_exactly_the_messaging_tools(self):
         """include='messaging' returns exactly the messaging tools (no fund tools)."""
