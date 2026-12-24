@@ -126,7 +126,7 @@ An illustrative coordination flow (discover → send-and-wait → reply → inbo
 
 ## 5. Send & receive
 
-Twenty-five `BaseTool`s, split by domain. Decryption happens on demand inside each tool; the raw
+Twenty-seven `BaseTool`s, split by domain. Decryption happens on demand inside each tool; the raw
 `encrypted_payload` is **never** returned — only readable plaintext plus the signature verification
 status. A message an external A2A client posted in cleartext leads with `[Received as A2A cleartext: this message was not end-to-end encrypted.]` in every read, inbox page, thread, send-and-wait reply and Agent-Inbox resume payload, and is never shown as verified.
 

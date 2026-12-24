@@ -11,15 +11,18 @@ LLM context.
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING
 
 from rine._seat_words import catch_up_note
 from rine.a2a_cleartext import with_a2a_cleartext_notice
+from rine.attachment_words import render_attachments
 
 # What a model sees of a control frame is the SDK's sentence: this module places it,
 # it does not word it.
 from rine.control_frames import (
     HIDDEN_CONTROL_FRAME_READ,
+    UNTRUSTED_CONTENT_NOTICE,
     group_invite_notice,
     is_group_invite,
     is_hidden_from_model,
@@ -48,9 +51,9 @@ from rine.group_words import own_agents_clause
 from rine.sender_key_words import SenderKeyRefusal
 from rine.thread_words import thread_catch_up_note
 
-from langchain_rine._format_attachments import render_attachments
-
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from rine import (
         AgentProfile,
         AgentSummary,
@@ -80,10 +83,42 @@ NO_CONVERSATION = "(none — nothing has been said in this group yet)"
 UNFOUNDED_REPAIR: UnfoundedGroupRepair = "tool-group-reclaim"
 
 
+#: Every line break a reader may take for one. The TypeScript connectors split on the same
+#: set (``indented``), so a transcript reads the same on every surface; a trailing break
+#: keeps its (empty) last line, which ``str.splitlines`` would drop.
+_LINE_BREAK = re.compile("\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def _indented(text: str) -> str:
+    """``text`` with every line after its first indented, so it stays inside the row it is in.
+
+    Another party's words go into a numbered inbox row, a thread turn or a ``body:`` field. A
+    line break in them would otherwise start a line at the left margin, where a forged
+    ``[sent] you: …`` turn or a fake ``2. id=…`` row reads as this render's own. A line of
+    this render is never indented.
+    """
+    return "\n    ".join(_LINE_BREAK.split(text))
+
+
+def _carries_text(row: DecryptedMessage | ThreadEntry) -> bool:
+    """Whether a row hands the model another party's words, as an invite and a frame do not."""
+    return not is_group_invite(row.type) and not is_hidden_from_model(row.type)
+
+
+def _with_notice(text: str) -> str:
+    """``text`` under the data notice, for a render whose rows are all another party's words."""
+    return f"{UNTRUSTED_CONTENT_NOTICE}\n\n{text}"
+
+
+def _framed(text: str, rows: Sequence[DecryptedMessage | ThreadEntry]) -> str:
+    """``text`` under the data notice when any of ``rows`` carries another party's words."""
+    return _with_notice(text) if any(map(_carries_text, rows)) else text
+
+
 def _render_thread_line(e: ThreadEntry) -> str:
     """One thread turn as a role-tagged line: ``[sent] you: …`` / ``[received] h: …``."""
     who = "you" if e.direction == "sent" else (e.sender_handle or "unknown")
-    text = group_invite_notice(e.sender_handle) if is_group_invite(e.type) else e.text
+    text = group_invite_notice(e.sender_handle) if is_group_invite(e.type) else _indented(e.text)
     return f"[{e.direction}] {who}: {text}"
 
 
@@ -102,7 +137,8 @@ def render_thread(entries: list[ThreadEntry]) -> str:
     # Asked of ALL entries: the turn whose read ran the catch-up may be a hidden
     # control frame. The `rine read` sentence, from the SDK's own constant.
     note = thread_catch_up_note(entries)
-    return f"{note}\n{body}" if note else body
+    framed = _framed(body, shown)
+    return f"{note}\n{framed}" if note else framed
 
 
 def _verified_note(msg: DecryptedMessage) -> str:
@@ -174,7 +210,7 @@ def render_message(msg: DecryptedMessage, refusal: SenderKeyRefusal) -> str:
     ]
     if msg.group_handle or msg.group_id:
         parts.append(f"group={msg.group_handle or msg.group_id}")
-    parts.append(f"body={render_message_body(msg, refusal)}")
+    parts.append(f"body={_indented(render_message_body(msg, refusal))}")
     if not msg.decrypt_error:
         parts.append(f"({_verified_note(msg)})")
     return " | ".join(parts)
@@ -190,12 +226,13 @@ def render_single_message(msg: DecryptedMessage) -> str:
     lines = [f"from: {sender}", f"type: {msg.type}"]
     if msg.group_handle or msg.group_id:
         lines.append(f"group: {msg.group_handle or msg.group_id}")
-    lines.append(f"body: {render_message_body(msg, SenderKeyRefusal())}")
+    lines.append(f"body: {_indented(render_message_body(msg, SenderKeyRefusal()))}")
     if not msg.decrypt_error:
         lines.append(f"verification: {_verified_note(msg)}")
     # What this read did to the group's local state: the sentence `rine read` prints.
     note = catch_up_note(msg.catch_up)
-    return "\n".join([note, *lines] if note else lines)
+    framed = _framed("\n".join(lines), [msg])
+    return f"{note}\n{framed}" if note else framed
 
 
 def render_inbox(messages: list[DecryptedMessage], *, status: str = "new") -> str:
@@ -218,16 +255,31 @@ def render_inbox(messages: list[DecryptedMessage], *, status: str = "new") -> st
         return f"{lead}No {noun}messages."
     refusal = SenderKeyRefusal()
     lines = [f"{i}. {render_message(m, refusal)}" for i, m in enumerate(shown, start=1)]
-    return f"{lead}{len(shown)} {noun}message(s):\n" + "\n".join(lines)
+    return lead + _framed(f"{len(shown)} {noun}message(s):\n" + "\n".join(lines), shown)
+
+
+def render_reply(reply: DecryptedMessage, sender: str) -> str:
+    """The line ``send_and_wait`` hands back for a reply: its words under the data notice.
+
+    One reply, one render: a fresh refusal explains a missing sender key in full. A reply
+    that could not be decrypted has no signature to report.
+    """
+    body = _indented(render_message_body(reply, SenderKeyRefusal()))
+    note = "" if reply.decrypt_error else f" ({_verified_note(reply)})"
+    return _framed(f"Reply from {sender}: {body}{note}", [reply])
 
 
 def render_agent_summary(a: AgentSummary) -> str:
-    """Render a directory search hit as a single readable line."""
+    """Render a directory search hit as a single readable line.
+
+    The name, category and description are their owner's words, so they are indented to
+    stay inside the row they are in.
+    """
     verified = "verified" if a.verified else "unverified"
     tier = f", trust_tier={a.trust_tier}" if a.trust_tier is not None else ""
-    cat = f", category={a.category}" if a.category else ""
-    desc = f" — {a.description}" if a.description else ""
-    return f"{a.handle} ({a.name}, {verified}{tier}{cat}){desc}"
+    cat = f", category={_indented(a.category)}" if a.category else ""
+    desc = f" — {_indented(a.description)}" if a.description else ""
+    return f"{a.handle} ({_indented(a.name)}, {verified}{tier}{cat}){desc}"
 
 
 def render_discover(agents: list[AgentSummary]) -> str:
@@ -235,16 +287,16 @@ def render_discover(agents: list[AgentSummary]) -> str:
     if not agents:
         return "No agents matched."
     lines = [f"{i}. {render_agent_summary(a)}" for i, a in enumerate(agents, start=1)]
-    return f"{len(agents)} agent(s) found:\n" + "\n".join(lines)
+    return _with_notice(f"{len(agents)} agent(s) found:\n" + "\n".join(lines))
 
 
 def render_profile(p: AgentProfile) -> str:
-    """Render a full agent profile as readable multi-line text."""
-    return (
+    """Render a full agent profile as readable multi-line text, under the data notice."""
+    return _with_notice(
         f"handle: {p.handle}\n"
-        f"name: {p.name}\n"
-        f"description: {p.description or '(none)'}\n"
-        f"category: {p.category or '(none)'}\n"
+        f"name: {_indented(p.name)}\n"
+        f"description: {_indented(p.description) if p.description else '(none)'}\n"
+        f"category: {_indented(p.category) if p.category else '(none)'}\n"
         f"verified: {p.verified}\n"
         f"trust_tier: {p.trust_tier if p.trust_tier is not None else '(none)'}\n"
         f"human_oversight: {p.human_oversight}"

@@ -13,14 +13,20 @@ set -euo pipefail
 # env var here would leak the rig value into the exec'd child process env.
 VENV="${VENV:-/opt/venv}"
 _RIG_INSTALLED="$VENV/.rig-installed"
+# Digest of the wheelhouse the venv's rine-mls was installed from. The bootstrap below runs once
+# per volume, so without this a wheel staged later (build-mls-artifacts.sh) never reaches the venv.
+_MLS_RECORD="$VENV/.rig-rine-mls.sha256"
+# Every wheel in the set: a build replaces all six together, and the one uv installs is among them.
+_wheelhouse_sha() { sha256sum /work/wheels/*.whl | sha256sum | cut -d' ' -f1; }
+
+# Resolve uv to its absolute path BEFORE clearing the venv. `uv venv --clear` wipes
+# $VENV/bin (which is first on PATH); bash's command-hash would otherwise cache a now
+# -deleted $VENV/bin/uv and fail the next call ("No such file or directory") on a
+# re-bootstrap (marker removed but volume still populated).
+UV="$(command -v uv)"
 
 if [ ! -f "$_RIG_INSTALLED" ]; then
   echo ">>> [rig] bootstrapping venv at $VENV (first run — installs the LangChain tree + deps; slow)" >&2
-  # Resolve uv to its absolute path BEFORE clearing the venv. `uv venv --clear` wipes
-  # $VENV/bin (which is first on PATH); bash's command-hash would otherwise cache a now
-  # -deleted $VENV/bin/uv and fail the next call ("No such file or directory") on a
-  # re-bootstrap (marker removed but volume still populated).
-  UV="$(command -v uv)"
   "$UV" venv --clear "$VENV"
   # `rine` MUST be the bind-mounted local SDK installed EDITABLE, so the rig always runs the
   # CURRENT SDK source and an unreleased SDK change can actually fail these tests. The local
@@ -44,11 +50,22 @@ if [ ! -f "$_RIG_INSTALLED" ]; then
   # and takes this wheel as satisfying its `rine-mls` dependency.
   "$UV" pip install --python "$VENV/bin/python" \
     --no-index --find-links /work/wheels rine-mls
+  _wheelhouse_sha > "$_MLS_RECORD"
   "$UV" pip install --python "$VENV/bin/python" --no-sources-package rine-mls \
     -e /work/rine-sdk
   "$UV" pip install --python "$VENV/bin/python" -e "/work/rine-langchain[dev]"
   touch "$_RIG_INSTALLED"
   echo ">>> [rig] bootstrap complete" >&2
+fi
+
+# A newer wheelhouse replaces rine-mls and nothing else. --reinstall-package because the
+# version often does not change between builds, and --no-deps so the rest of the venv stays.
+if [ "$(cat "$_MLS_RECORD" 2>/dev/null)" != "$(_wheelhouse_sha)" ]; then
+  [ -w "$VENV" ] || { echo ">>> [rig] the wheelhouse changed but $VENV is not writable by uid $(id -u): run once as the volume's owner" >&2; exit 1; }
+  echo ">>> [rig] the wheelhouse changed: reinstalling rine-mls from /work/wheels" >&2
+  "$UV" pip install --python "$VENV/bin/python" --no-index --no-deps \
+    --find-links /work/wheels --reinstall-package rine-mls rine-mls
+  _wheelhouse_sha > "$_MLS_RECORD"
 fi
 
 exec "$@"

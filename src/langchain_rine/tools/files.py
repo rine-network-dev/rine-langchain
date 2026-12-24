@@ -7,6 +7,7 @@ to a string via ``_format_error``.
 """
 
 from pydantic import BaseModel
+from rine.attachment_words import render_usage
 
 from langchain_rine._attachments import (
     SaveTarget,
@@ -21,7 +22,6 @@ from langchain_rine._client import (
     CallbackManagerForToolRun,
     _format_error,
 )
-from langchain_rine._format_attachments import render_usage
 from langchain_rine.tools._schemas_files import RineAttachmentSaveInput, RineFilesUsageInput
 
 

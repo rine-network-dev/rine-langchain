@@ -27,10 +27,10 @@ from rine._crypto.message import encrypt_message
 from rine._crypto.wallet import save_wallet_key
 from rine.testing import WORLD
 from rine.x402 import PaymentPolicy, X402Error, X402ErrorCode, read_daily_spent, save_policy
+from rine.x402.pay_status import refusal_for_error
 from rine.x402.types import X402_QUOTE_REF_KEY
 
 from langchain_rine import RineFulfillTool, RinePayTool
-from langchain_rine.tools._pay import status_for_error
 from langchain_rine.tools._schemas import RineFulfillInput
 
 from ..conftest import (
@@ -97,7 +97,7 @@ def _payment_required(amount: str = "500000") -> dict[str, Any]:
     }
 
 
-def _install_wallet(config_dir: str, *, policy: bool = True) -> None:
+def _install_wallet(config_dir: str, *, policy: bool = True, per_tx_cap: str = "5.00") -> None:
     """Put the payer's wallet key (and, by default, a spend policy) on disk."""
     save_wallet_key(config_dir, AGENT_ID, WALLET_KEY)
     if policy:
@@ -105,7 +105,7 @@ def _install_wallet(config_dir: str, *, policy: bool = True) -> None:
             config_dir,
             AGENT_ID,
             PaymentPolicy(
-                per_tx_cap="5.00",
+                per_tx_cap=per_tx_cap,
                 daily_cap="10.00",
                 allowed_assets=["EURC"],
                 allowed_networks=[BASE],
@@ -273,6 +273,23 @@ class TestRinePayRefusals:
         assert not route.called
 
     @respx.mock
+    def test_pay_when_policy_refused_returns_shared_wording(self, config_dir, other_keys):
+        """The same per-tx-cap refusal reads identically on crewai, langchain and hermes."""
+        mock_token()
+        mock_agents()
+        mock_recipient_keys()
+        _install_wallet(config_dir, per_tx_cap="0.01")
+        _mock_quote(config_dir)
+        _mock_reply()
+
+        out = _pay_tool(config_dir).invoke({"message_id": MESSAGE_ID})
+
+        assert out == (
+            "status: policy-refused — per-tx-cap-exceeded: No requirement in accepts[] "
+            "satisfies the spend policy: Payment exceeds per-transaction cap (0.01)"
+        )
+
+    @respx.mock
     def test_pay_without_policy_returns_policy_refused(self, config_dir, other_keys):
         """Deny-by-default: a wallet but no spend policy → policy-refused, no send."""
         mock_token()
@@ -326,7 +343,7 @@ class TestRinePayRefusals:
 
     def test_pay_status_when_quote_not_signed_by_sender_is_inauthentic_quote(self):
         err = X402Error(X402ErrorCode.INAUTHENTIC_SENDER, "re-sealed")
-        assert status_for_error(err) == "status: inauthentic-quote — re-sealed"
+        assert refusal_for_error(err).line() == "status: inauthentic-quote — re-sealed"
 
     @respx.mock
     def test_pay_repeat_same_quote_returns_already_paid(self, config_dir, other_keys):

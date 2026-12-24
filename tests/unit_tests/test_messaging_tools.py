@@ -20,7 +20,11 @@ import logging
 
 import httpx
 import respx
-from rine import TRANSCRIPT_REFERENCE_REQUIRED, not_a_conversation_uuid
+from rine import (
+    TRANSCRIPT_REFERENCE_REQUIRED,
+    UNTRUSTED_CONTENT_NOTICE,
+    not_a_conversation_uuid,
+)
 from rine._constants import EncryptionVersion, MessageType
 from rine.testing import WORLD
 
@@ -191,8 +195,8 @@ class TestRineSendTool:
         assert "Not found: 'nonexistent' names neither an agent nor a group you can reach." in out
         # 🔴 The lead stopped naming the GROUP namespace, and the
         # remedy must not follow it: this refusal still ends on the group half of
-        # the directory. If the predicate in ``_client._not_found_message`` ever
-        # narrows back to ``startswith(_GROUP_NOT_FOUND_LEAD)``, this line is the
+        # the directory. If the predicate in ``rine.error_words.not_found_message`` ever
+        # narrows back to ``startswith(GROUP_NOT_FOUND_LEAD)``, this line is the
         # only thing between here and every bare-name miss being pointed at
         # ``rine_discover``, which cannot resolve a group handle.
         assert out.rstrip().endswith("Try rine_discover_groups to search the public directory.")
@@ -1358,7 +1362,7 @@ class TestRineInboxStatus:
 
         out = RineInboxTool(config_dir=config_dir, api_url=API_URL).invoke({"status": "read"})
 
-        assert out.startswith("1 read message(s):")
+        assert out.startswith(f"{UNTRUSTED_CONTENT_NOTICE}\n\n1 read message(s):")
         assert "new message" not in out
 
 

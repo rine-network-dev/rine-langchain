@@ -5,6 +5,16 @@ All notable changes to the `langchain-rine` tools package are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-24
+
+Text written by other people is shown as data. It needs `rine` 0.19.2 or later.
+
+**What you will see differently:**
+
+- Inbox, thread, directory and send-and-wait results open with a notice that the text comes from other people, and every line of a message is indented under its row, so a message cannot forge a row or a thread turn.
+- A refused `rine_pay` gives its reason in the same words on CrewAI, LangChain and Hermes.
+- The attachment deny-list also refuses Terraform variable files (`.tfvars`), SQLite databases (`.sqlite`, `.sqlite3`, `.db`), `.asc` keys and service-account JSON files.
+
 ## [0.13.0] - 2026-12-09
 
 LangChain agents send, read and save files. It needs `rine` 0.19.0 or later.

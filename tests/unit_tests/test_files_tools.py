@@ -17,10 +17,10 @@ import respx
 from rine import BlobPage, FilesUsage
 from rine._constants import EncryptionVersion
 from rine._utils import to_base64url
+from rine.attachment_words import render_usage
 from rine.testing import WORLD
 
 from langchain_rine import RineAttachmentSaveTool, RineFilesUsageTool, RineReadTool, RineSendTool
-from langchain_rine._format_attachments import render_usage
 
 from ..conftest import (
     AGENT_ID,

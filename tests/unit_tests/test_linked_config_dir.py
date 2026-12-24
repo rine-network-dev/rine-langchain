@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 import respx
+from rine import onboard_cli as onboard_module
 from rine import onboard_report
 from rine._crypto.keys import save_agent_keys
 from rine.testing import WORLD, linked_project, repoint_link, write_agent_identity
 
 from langchain_rine import RinePayTool
-from langchain_rine import onboard as onboard_module
 
 from ..conftest import (
     AGENT_ID,

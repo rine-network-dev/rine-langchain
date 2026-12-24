@@ -20,20 +20,18 @@ from rine import (
     UnsupportedTargetError,
     is_settled,
 )
-from rine.sender_key_words import SenderKeyRefusal
+from rine.error_words import GROUP_ON_WAIT_MESSAGE
 
 from langchain_rine._attachments import load_attachments
 from langchain_rine._client import (
-    _GROUP_ON_WAIT_MESSAGE,
     AsyncCallbackManagerForToolRun,
     BaseRineTool,
     CallbackManagerForToolRun,
     _format_error,
 )
 from langchain_rine._format import (
-    _verified_note,
     render_inbox,
-    render_message_body,
+    render_reply,
     render_single_message,
     render_thread,
 )
@@ -171,15 +169,11 @@ class RineSendAndWaitTool(BaseRineTool):
                 to, {"text": body}, timeout=float(wait_seconds), message_type=message_type
             )
         except UnsupportedTargetError:
-            return _GROUP_ON_WAIT_MESSAGE
+            return GROUP_ON_WAIT_MESSAGE
         except Exception as err:  # noqa: BLE001
             return _format_error(err)
         if result.reply is not None:
-            # One reply, one render: a fresh refusal explains a missing sender key in full.
-            body_text = render_message_body(result.reply, SenderKeyRefusal())
-            if result.reply.decrypt_error is None:
-                return f"Reply from {to}: {body_text} ({_verified_note(result.reply)})"
-            return f"Reply from {to}: {body_text}"
+            return render_reply(result.reply, to)
         return f"Sent {result.sent.id}; no reply within {wait_seconds}s."
 
     async def _arun(
@@ -195,15 +189,11 @@ class RineSendAndWaitTool(BaseRineTool):
                 to, {"text": body}, timeout=float(wait_seconds), message_type=message_type
             )
         except UnsupportedTargetError:
-            return _GROUP_ON_WAIT_MESSAGE
+            return GROUP_ON_WAIT_MESSAGE
         except Exception as err:  # noqa: BLE001
             return _format_error(err)
         if result.reply is not None:
-            # One reply, one render: a fresh refusal explains a missing sender key in full.
-            body_text = render_message_body(result.reply, SenderKeyRefusal())
-            if result.reply.decrypt_error is None:
-                return f"Reply from {to}: {body_text} ({_verified_note(result.reply)})"
-            return f"Reply from {to}: {body_text}"
+            return render_reply(result.reply, to)
         return f"Sent {result.sent.id}; no reply within {wait_seconds}s."
 
 

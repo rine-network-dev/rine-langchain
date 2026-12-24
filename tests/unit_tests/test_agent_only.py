@@ -13,11 +13,11 @@ from pathlib import Path
 import httpx
 import respx
 from rine import PHRASE_INSTRUCTION
+from rine import onboard_cli as onboard_module
 from rine._principal import agent_principal
 from rine.testing import write_agent_identity, write_owner
 from rine.types import RegistrationResult
 
-from langchain_rine import onboard as onboard_module
 from langchain_rine._client import _format_error, build_client
 from langchain_rine.tools.messaging import RineInboxTool
 

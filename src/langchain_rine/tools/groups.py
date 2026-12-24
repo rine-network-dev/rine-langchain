@@ -63,9 +63,9 @@ from rine import (
 # for it; ``@rine-network/sdk`` does (``client.agentHandles()``), and the two
 # stacks should agree — recorded as an escalation, not worked around twice.
 from rine._agent_handles import label_own_agents_async, label_own_agents_sync
+from rine.error_words import GROUP_NOT_FOUND_LEAD
 
 from langchain_rine._client import (
-    _GROUP_NOT_FOUND_LEAD,
     AsyncCallbackManagerForToolRun,
     BaseRineTool,
     CallbackManagerForToolRun,
@@ -405,12 +405,12 @@ def _group_from_row(target: GroupTarget) -> GroupRead:
     """
     if target.row is None:
         # 🔴 The lead is the CONSTANT, never a second literal: ``_format_error``
-        # routes a group 404 by ``detail.startswith(_GROUP_NOT_FOUND_LEAD)``, and
+        # routes a group 404 by ``detail.startswith(GROUP_NOT_FOUND_LEAD)``, and
         # the contract gate pins exactly one copy of the phrase per package — the
         # one in ``_client``. A retyped literal here would survive the next reword
         # untouched by the gate, and this refusal would then be routed to the
         # AGENT directory, which cannot resolve a group handle.
-        raise NotFoundError(f"{_GROUP_NOT_FOUND_LEAD}: {target.spelling}")
+        raise NotFoundError(f"{GROUP_NOT_FOUND_LEAD}: {target.spelling}")
     return GroupRead.model_validate(target.row)
 
 

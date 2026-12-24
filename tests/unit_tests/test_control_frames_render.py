@@ -15,6 +15,7 @@ import httpx
 import respx
 from rine import (
     HIDDEN_CONTROL_FRAME_READ,
+    UNTRUSTED_CONTENT_NOTICE,
     DecryptedMessage,
     GroupCatchUp,
     ThreadEntry,
@@ -241,8 +242,9 @@ def test_single_read_when_nothing_was_applied_then_the_read_is_unchanged():
     """A read says what it did to the group, in the sentence `rine read` prints."""
     current = GroupCatchUp(processed=0, epoch=9, evicted=False)
 
-    assert render_single_message(_read_with(current)).splitlines()[0].startswith("from:")
-    assert render_single_message(_read_with(None)).splitlines()[0].startswith("from:")
+    lead = f"{UNTRUSTED_CONTENT_NOTICE}\n\n"
+    assert render_single_message(_read_with(current)).startswith(f"{lead}from:")
+    assert render_single_message(_read_with(None)).startswith(f"{lead}from:")
 
 
 def _ran_the_sync(catch_up: GroupCatchUp) -> DecryptedMessage:
